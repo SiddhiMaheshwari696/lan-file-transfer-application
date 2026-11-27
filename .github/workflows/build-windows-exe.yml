@@ -18,7 +18,7 @@ jobs:
           java-version: '17'
 
       - name: Build application JAR
-        run: mvn -B clean package -Dmaven.test.skip=true
+        run: mvn -B clean package "-Dmaven.test.skip=true"
 
       - name: Prepare packaging files
         shell: pwsh
