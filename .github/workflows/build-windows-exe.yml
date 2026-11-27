@@ -1,0 +1,63 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build application JAR
+        run: mvn -B clean package -Dmaven.test.skip=true
+
+      - name: Prepare packaging files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path target\installer-input | Out-Null
+          Copy-Item target\lan-file-transfer-application-1.0-SNAPSHOT.jar target\installer-input\
+          if (Test-Path favicon.png) {
+            Copy-Item favicon.png target\installer-input\
+          }
+
+      - name: Install WiX Toolset
+        shell: pwsh
+        run: |
+          choco install wixtoolset --no-progress -y
+          $candidate = Get-ChildItem "${env:ProgramFiles(x86)}\WiX Toolset" -Recurse -Filter candle.exe | Select-Object -First 1
+          if (-not $candidate) {
+            throw "WiX Toolset candle.exe not found"
+          }
+          $candidate.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Build Windows EXE installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path target\dist | Out-Null
+          jpackage `
+            --type exe `
+            --name "LAN File Transfer Application" `
+            --input target\installer-input `
+            --main-jar lan-file-transfer-application-1.0-SNAPSHOT.jar `
+            --main-class com.example.App `
+            --java-options "--add-modules=jdk.httpserver" `
+            --dest target\dist `
+            --app-version 1.0.0 `
+            --vendor "Siddhi Maheshwari" `
+            --win-menu `
+            --win-shortcut
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAN-File-Transfer-Windows-EXE
+          path: target/dist/*.exe
